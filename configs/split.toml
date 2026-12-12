@@ -1,0 +1,9 @@
+# Create the subject split consumed by training and held-out evaluation.
+dataset_dir = "/path/to/indexed/and/preprocessed/dataset"
+experiment_dir = "/desired/path/to/store/split/information/and/later/training/artifacts"
+
+# These proportions must sum to 1.0.
+train_size = 0.7
+validation_size = 0.1
+test_size = 0.2
+seed = 42

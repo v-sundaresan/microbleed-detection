@@ -1,0 +1,22 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Dev artifacts
+.github
+.vscode
+
+# Test artifacts
+.coverage
+.pytest_cache/
+htmlcov/
+
+# Virtual environments
+.venv
+
+# Imaging data
+*.nii.gz

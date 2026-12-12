@@ -1,0 +1,7 @@
+dataset_dir = "/desired/path/to/store/dataset/indexes"
+input_dir = "/path/to/volumes/to/index"
+volume_pattern = "{subject_id}_volume.nii.gz"
+mask_dir = "/path/to/masks/to/index"
+mask_pattern = "{subject_id}_mask.nii.gz"
+source_id = "<put desired source id here>"
+modality = "T2*-GRE" # select modality from T2*-GRE, SWI, QSM

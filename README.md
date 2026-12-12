@@ -1,263 +1,318 @@
-# microbleed-detection
-Automated Detection of Cerebral Microbleeds (CMBs) on MR images using Knowledge Distillation Framework
+# Automated Detection of Cerebral Microbleeds (CMBs) on MR images using a Knowledge Distillation Framework.
 
-Code for implementation of automated tool for CMB detection using knowledge detection.
+Code for implementing an automated CMB detection tool using candidate
+detection and teacher-student candidate discrimination.
 
-# Citation
+This is a beta release of the code for CMB detection. For any issues please contact: vaanathi@iisc.ac.in
+
+## Citation
+
 If you use MicrobleedNet, please cite the following papers:
 
-- Sundaresan, Vaanathi, Christoph Arthofer, Giovanna Zamboni, Andrew G. Murchison, Robert A. Dineen, Peter M. Rothwell, Dorothee P. Auer et al. "Automated detection of cerebral microbleeds on MR images using knowledge distillation framework." Frontiers in Neuroinformatics 17 (2023). [DOI: https://doi.org/10.3389/fninf.2023.1204186]
-- Sundaresan, Vaanathi, Christoph Arthofer, Giovanna Zamboni, Robert A. Dineen, Peter M. Rothwell, Stamatios N. Sotiropoulos, Dorothee P. Auer et al. "Automated detection of candidate subjects with cerebral microbleeds using machine learning." Frontiers in neuroinformatics 15 (2022): 777828. [DOI: https://doi.org/10.3389/fninf.2021.777828]
+* Sundaresan, Vaanathi, Christoph Arthofer, Giovanna Zamboni, Andrew G.
+   Murchison, Robert A. Dineen, Peter M. Rothwell, Dorothee P. Auer et al.
+   "Automated detection of cerebral microbleeds on MR images using knowledge
+   distillation framework." Frontiers in Neuroinformatics 17 (2023).
+   [DOI: 10.3389/fninf.2023.1204186](https://doi.org/10.3389/fninf.2023.1204186)
+* Sundaresan, Vaanathi, Christoph Arthofer, Giovanna Zamboni, Robert A. Dineen,
+   Peter M. Rothwell, Stamatios N. Sotiropoulos, Dorothee P. Auer et al.
+   "Automated detection of candidate subjects with cerebral microbleeds using
+   machine learning." Frontiers in Neuroinformatics 15 (2022): 777828.
+   [DOI: 10.3389/fninf.2021.777828](https://doi.org/10.3389/fninf.2021.777828)
 
-This is a beta release of the code for CMB detection. Any issues please contact: vaanathi@iisc.ac.in.
+## Method
 
-#### Software versions used for truenet:
+![Candidate detection and discrimination steps for CMB detection](images/Graphical_abstract.png)
 
-- Python 3.5.2
-- PyTorch 1.2.0
+Initial candidate detection uses both intensity characteristics and the radial
+symmetry of CMBs. Its objective combines class-weighted focal loss and Dice loss.
+Candidate discrimination uses a teacher-student framework to classify true CMB
+candidates among false positives. The teacher model has three parts:
 
-#### Method:
-<img
-src="images/Graphical_abstract.png"
-alt="Candidate detection and discrimination steps for CMB detection."
-/>
+* Feature extractor
+* Voxel-wise CMB segmentor
+* Patch-level CMB classifier
 
-For the initial CMB candidate detection, in addition to the intensity characteristics, we use the radial symmetry property of CMBs as input along with the preprocessed input image. We used a combination of weighted cross-entropy (CE) and Dice loss functions. In candidate discrimination step, we use a student-teacher framework for classifying true CMB candidates from FPs. The teacher model uses a multi-tasking architecture consisting of three parts: 
+The student model contains the teacher's feature extractor and patch-level
+classifier and is trained offline using response-based knowledge distillation.
 
-- feature extractor (Tf ) 
-- voxel-wise CMB segmentor (Ts) 
-- patch-level CMB classifier (Tc)
+## Known deviations from the paper
 
-The student model consists of the feature extractor and patch-level classifier parts (Tf + Tc) of the teacher model. We trained the student model in an offline manner using response-based knowledge distillation (KD). 
+This implementation differs from the method described in the papers cited
+above in the following ways:
 
-## To install microbleednet
+* **Detector loss.** The detector (and the teacher's segmentation term, which
+  reuses it) combines Dice loss with a class-weighted focal loss instead of
+  weighted cross-entropy. The class weights are unchanged at `(1.0, 10.0)` and
+  the focusing parameter is `FOCAL_GAMMA = 2.0` in
+  [`constants.py`](src/microbleednet/constants.py). A focal loss with
+  `gamma = 0` reduces to the original weighted cross-entropy.
+* **Bias-field correction.** FSL FAST remains the default, as in the paper, but
+  SimpleITK N4 is available through `bias_field_correction = "n4"`. Evaluation
+  with explicit checkpoints requires you to choose the method, and it must
+  match the one used to preprocess the training data.
+* **FRST.** The paper averages the FRST over the radii 2, 3, 4 and 6. This
+  implementation uses the radii 2 and 3. It also blurs each slice in-plane
+  (Gaussian, sigma 1 voxel) before computing the FRST, excludes gradients within
+  2 voxels of the brain boundary from voting, scales each voting map once per
+  volume, and blurs the finished FRST across slices (Gaussian, sigma 1 mm). The
+  values are the `FRST_*` constants in
+  [`constants.py`](src/microbleednet/constants.py).
 
-Follow these steps to install and configure microbleednet:
+## Requirements
 
-### 1. Create a Virtual Environment (optional, but recommended):
+Install these tools before setting up the project:
 
-```bash
-python -m venv venv
-source venv/bin/activate # on windows: venv\Scripts\activate
+* [uv](https://docs.astral.sh/uv/)
+* [FSL](https://fsl.fmrib.ox.ac.uk/fsl/docs/) with BET and FAST installed
+
+CUDA is optional. The supplied configurations use CPU execution. To use CUDA,
+install a compatible PyTorch environment and change `device` and `use_amp` in
+the relevant configuration.
+
+Preprocessing requires the `FSLDIR` environment variable to reference the FSL
+installation directory. MicrobleedNet checks for the executable at
+`FSLDIR/bin/bet`. Configure FSL in the shell that will run the pipeline before
+starting preprocessing, inference, or evaluation.
+
+FSL supports Linux and macOS natively. On Windows, install FSL inside WSL and
+run the pipeline from that WSL shell, or point `FSLDIR` at a Windows-accessible
+FSL installation. Set `FSLDIR` for the current shell as follows, replacing the
+path with your FSL installation directory:
+
+Linux, macOS, or WSL:
+
+```shell
+export FSLDIR="$HOME/fsl"
 ```
 
-### 2. Clone the repository:
+Windows PowerShell:
 
-Replace <link> below with the https link provided by GitHub
-```
-git clone <link>
-cd microbleednet-detection
+```powershell
+$env:FSLDIR = "C:\path\to\fsl"
 ```
 
-### 3. Install dependencies and setup microbleednet:
-```
-pip install .
-```
+## Set up after cloning
 
-### 4. Download pre-trained checkpoints:
+The commands in this guide are identical on Linux, macOS, and Windows unless a
+section shows separate Linux/macOS/WSL and Windows PowerShell variants.
 
-Note: Place the checkpoints in a single directory and do not re-name the pretrained model files
+1. Enter the cloned repository directory:
 
-### 5. Test the installation:
-```
-microbleednet --help
-```
+   ```shell
+   cd microbleed-detection
+   ```
 
-## Usage Notes:
+2. Install the required Python version through `uv`:
 
-To find about the subcommands available in microbleednet:
-```
-microbleednet --help
-```
-And for options and inputs for each sub-command, type:
-```
-microbleednet <subcommand> --help (e.g. microbleednet train --help)
-```
-#### prepare_microbleednet_data
-```
-Usage: prepare_microbleednet_data <input_image_name> <output_basename>
- 
-The script prepares the input data to be used in microbleednet with a specified output basename
-input_image_name  	name of the input unprocessed  image
-output_basename 	name to be used for the processed image (along with the absolute path); 
-```
+   ```shell
+   uv python install 3.13
+   ```
 
-## Running microbleednet
+3. Create the locked project environment and install all dependency groups:
 
-Microbleed detection model using knowledge distillation framework, v1.0.1
+   ```shell
+   uv sync --frozen --all-groups
+   ```
 
-```  
-Subcommands available:
-    - microbleednet train         Training a Microbleednet model from scratch
-    - microbleednet evaluate      Applying a saved/pretrained Microbleednet model for testing
-    - microbleednet fine_tune     Fine-tuning a saved/pretrained Microbleednetmodel from scratch
-    - microbleednet loo_validate  Leave-one-out validation of Microbleednet model
-```
+4. Verify that the CLI starts:
 
-### Training the Microbleednet model
+   ```shell
+   uv run microbleednet --help
+   ```
 
-#### microbleednet train: training the TrUE-Net model from scratch, v1.0.1
+5. Verify BET and FAST before running a command that preprocesses images:
 
-```
-Usage: microbleednet train -i <input_directory> -l <label_directory> -m <model_directory> [options] 
+   Linux, macOS, or WSL:
 
+   ```shell
+   test -x "$FSLDIR/bin/bet" && echo True || echo False
+   test -x "$FSLDIR/bin/fast" && echo True || echo False
+   ```
 
-Compulsory arguments:
-       -i, --inp_dir                 Path to the directory containing FLAIR and T1 images for training 
-       -l, --label_dir               Path to the directory containing manual labels for training 
-       -m, --model_dir               Path to the directory where the training model or weights need to be saved 
-   
-Optional arguments:
-       -tr_prop, --train_prop        Proportion of data used for training [0, 1]. The rest will be used for validation [default = 0.8]
-       -bfactor, --batch_factor      Number of subjects to be considered for each mini-epoch [default = 10]
-       -psize, --patch_size 	Size of patches extracted for candidate detection [default = 48]
-       -cand_det, —cand_detection	Train the candidate detection (step 1) model [default = True]
-       -cand_disc, —cand_discrimination 	Train the candidate discrimination (step 2) model [default = True]
-       -da, --data_augmentation      Applying data augmentation [default = True]
-       -af, --aug_factor             Data inflation factor for augmentation [default = 2]
-       -sv_resume, --save_resume_training    Whether to save and resume training in case of interruptions (default-False)
-       -ilr, --init_learng_rate      Initial LR to use in scheduler [0, 0.1] [default=0.001]
-       -lrm, --lr_sch_mlstone        Milestones for LR scheduler (e.g. -lrm 5 10 - to reduce LR at 5th and 10th epochs) [default = 10]
-       -gamma, --lr_sch_gamma        Factor by which the LR needs to be reduced in the LR scheduler [default = 0.1]
-       -opt, --optimizer             Optimizer used for training. Options:adam, sgd [default = adam]
-       -bs, --batch_size             Batch size used for training [default = 8]
-       -ep, --num_epochs             Number of epochs for training [default = 60]
-       -es, --early_stop_val         Number of epochs to wait for progress (early stopping) [default = 20]
-       -sv_mod, --save_full_model    Saving the whole model instead of weights alone [default = False]
-       -cv_type, --cp_save_type      Checkpoint to be saved. Options: best, last, everyN [default = last]
-       -cp_n, --cp_everyn_N          If -cv_type=everyN, the N value [default = 10]
-       -v, --verbose                 Display debug messages [default = False]
-       -h, --help.                   Print help message
+   Windows PowerShell:
+
+   ```powershell
+   Test-Path (Join-Path $env:FSLDIR "bin/bet")
+   Test-Path (Join-Path $env:FSLDIR "bin/fast")
+   ```
+
+   Both commands should print `True`.
+
+## Prepare data and configuration
+
+Organize each source as one NIfTI volume per subject. Training and evaluation
+also need one matching mask per subject. The supplied `index-data` example
+expects this layout:
+
+```text
+data/
+  raw/
+      volumes/
+         subject-001.nii.gz
+         subject-002.nii.gz
+      masks/
+         subject-001.nii.gz
+         subject-002.nii.gz
 ```
 
-### Testing the microbleednet model
+Filename patterns use `{subject_id}` to capture the stable part of each
+subject's path. `index-data` prefixes the captured value with `source_id`, which
+allows one indexed dataset to contain multiple cohorts without subject-ID
+collisions.
 
-### The pretrained models on MWSC and UKBB are currently available at https://drive.google.com/drive/folders/1pqTFbvPVANFngMx0Z6Z352k0xPIMa9JA?usp=sharing
+Complete TOML examples live in the [`configs`](configs) directory. Each file is
+named after the command that consumes it, and the commands below use those
+files directly. Update the example paths and settings for your environment.
+Use `uv run microbleednet describe COMMAND` to inspect accepted configuration
+keys, defaults, and field descriptions. Use
+`uv run microbleednet COMMAND --help` for an operational summary and the
+required `--config` option.
 
-#### For testing purposes, you can download the models from the above drive link into a folder and set the folder as environment variable and then run microbleednet. 
-For doing this, once you download the models into a folder, please type the following in the command prompt: 
-```
-export MICROBLEEDNET_PRETRAINED_MODEL_PATH="/absolute/path/to/the/model/folder"
-```
-and then run microbleednet commands.
+## Run the training workflow
 
-#### microbleednet evaluate: evaluating the Microbleednet model, v1.0.1
+### Index data
 
-```
-Usage: microbleednet evaluate -i <input_directory> -m <model_directory> -o <output_directory> [options]
-   
-Compulsory arguments:
-       -i, --inp_dir                         Path to the directory containing FLAIR and T1 images for testing
-       -m, --model_name                      Model basename with absolute path (will not be considered if optional argument -p=True)                                                                  
-       -o, --output_dir                      Path to the directory for saving output predictions
-   
-Optional arguments:
-       -p, --pretrained_model                Whether to use a pre-trained model, if selected True, -m (compulsory argument will not be onsidered) [default = False]
-       -pmodel, --pretrained_model           Pre-trained model to be used
-       -nclass, --num_classes                Number of classes in the labels used for training the model (for both pretrained models, -nclass=2) default = 2]
-       -int, --intermediate                  Saving intermediate prediction results (individual planes) for each subject [default = False]
-       -cv_type, --cp_load_type              Checkpoint to be loaded. Options: best, last, everyN [default = last]
-       -cp_n, --cp_everyn_N                  If -cv_type = everyN, the N value [default = 10]
-       -v, --verbose                         Display debug messages [default = False]
-       -h, --help.                           Print help message
+Index the raw paths and metadata into the dataset manifest:
+
+```shell
+uv run microbleednet index-data --config configs/index-data.toml
 ```
 
-### Fine-tuning the Microbleednet model
+Run `index-data` once for each source that should be merged into the dataset.
+Each source needs a unique `source_id` and its own configuration file. To
+replace an existing source, rebuild the dataset in a new or empty directory.
 
-```
-Usage: microbleednet fine_tune -i <input_directory> -l <label_directory> -m <model_directory> -o <output_directory> [options]
+### Preprocess subjects
 
-Compulsory arguments:
-       -i, --inp_dir                         Path to the directory containing FLAIR and T1 images for fine-tuning
-       -l, --label_dir                       Path to the directory containing manual labels for training 
-       -m, --model_dir                       Path to the directory where the trained model/weights were saved
-       -o, --output_dir                      Path to the directory where the fine-tuned model/weights need to be saved
-   
-Optional arguments:
-       -p, --pretrained_model                Whether to use a pre-trained model, if selected True, -m (compulsory argument will not be considered) [default = False]
-       -pmodel, --pretrained_model           Pre-trained model to be used
-       -cpld_type, --cp_load_type            Checkpoint to be loaded. Options: best, last, everyN [default = last]
-       -cpld_n, --cpload_everyn_N            If everyN option was chosen for loading a checkpoint, the N value [default = 10]
-       -ftlayers, --ft_layers                Layers to fine-tune starting from the decoder (e.g. 1 2 -> final two two decoder layers, refer to the figure above) 
-       -tr_prop, --train_prop                Proportion of data used for fine-tuning [0, 1]. The rest will be used for validation [default = 0.8]
-       -bfactor, --batch_factor              Number of subjects to be considered for each mini-epoch [default = 10]
-       -psize, --patch_size 	Size of patches extracted for candidate detection [default = 48]
-       -cand_det, —cand_detection	Train the candidate detection (step 1) model [default = True]
-       -cand_disc, —cand_discrimination 	Train the candidate discrimination (step 2) model [default = True]
-       -da, --data_augmentation              Applying data augmentation [default = True]
-       -af, --aug_factor                     Data inflation factor for augmentation [default = 2]
-       -sv_resume, --save_resume_training    Whether to save and resume training in case of interruptions (default-False)
-       -ilr, --init_learng_rate              Initial LR to use in scheduler for fine-tuning [0, 0.1] [default=0.0001]
-       -lrm, --lr_sch_mlstone                Milestones for LR scheduler (e.g. -lrm 5 10 - to reduce LR at 5th and 10th epochs) [default = 10]
-       -gamma, --lr_sch_gamma                Factor by which the LR needs to be reduced in the LR scheduler [default = 0.1]
-       -opt, --optimizer                     Optimizer used for fine-tuning. Options:adam, sgd [default = adam]
-       -bs, --batch_size                     Batch size used for fine-tuning [default = 8]
-       -ep, --num_epochs                     Number of epochs for fine-tuning [default = 60]
-       -es, --early_stop_val                 Number of fine-tuning epochs to wait for progress (early stopping) [default = 20]
-       -sv_mod, --save_full_model            Saving the whole fine-tuned model instead of weights alone [default = False]
-       -cv_type, --cp_save_type              Checkpoint to be saved. Options: best, last, everyN [default = last]
-       -cp_n, --cp_everyn_N                  If -cv_type = everyN, the N value [default = 10]
-       -v, --verbose                         Display debug messages [default = False]
-       -h, --help.                           Print help message
+Preprocess the indexed subjects and persist the image, mask, and FRST variants:
+
+```shell
+uv run microbleednet preprocess --config configs/preprocess.toml
 ```
 
-### Cross-validation of Microbleednet model
+The preprocessing augmentation factor must be at least as large as the factors
+requested by training. Set `resume = true` only when continuing an incomplete
+preprocessing run with the same inputs and settings.
 
-#### microbleednet cross_validate: cross-validation of the Microbleednet model, v1.0.1  
-   
-```
-Usage: microbleednet cross_validate -i <input_directory> -l <label_directory> -o <output_directory> [options]
-   
-Compulsory arguments:
-       -i, --inp_dir                         Path to the directory containing FLAIR and T1 images for fine-tuning
-       -l, --label_dir                       Path to the directory containing manual labels for training 
-       -o, --output_dir                      Path to the directory for saving output predictions
-   
-Optional arguments:
-       -fold, --cv_fold                      Number of folds for cross-validation (default = 5)
-       -resume_fold, --resume_from_fold      Resume cross-validation from the specified fold (default = 1)         
-       -tr_prop, --train_prop                Proportion of data used for training [0, 1]. The rest will be used for validation [default = 0.8]
-       -bfactor, --batch_factor              Number of subjects to be considered for each mini-epoch [default = 10]
-       -psize, --patch_size 	Size of patches extracted for candidate detection [default = 48]
-       -da, --data_augmentation              Applying data augmentation [default = True]
-       -af, --aug_factor                     Data inflation factor for augmentation [default = 2]
-       -sv_resume, --save_resume_training    Whether to save and resume training in case of interruptions (default-False)
-       -ilr, --init_learng_rate              Initial LR to use in scheduler for training [0, 0.1] [default=0.0001]
-       -lrm, --lr_sch_mlstone                Milestones for LR scheduler (e.g. -lrm 5 10 - to reduce LR at 5th and 10th epochs) [default = 10]
-       -gamma, --lr_sch_gamma                Factor by which the LR needs to be reduced in the LR scheduler [default = 0.1]
-       -opt, --optimizer                     Optimizer used for training. Options:adam, sgd [default = adam]
-       -bs, --batch_size                     Batch size used for fine-tuning [default = 8]
-       -ep, --num_epochs                     Number of epochs for fine-tuning [default = 60]
-       -es, --early_stop_val                 Number of fine-tuning epochs to wait for progress (early stopping) [default = 20]
-       -int, --intermediate                  Saving intermediate prediction results (individual planes) for each subject [default = False]                                                                                  
-       -v, --verbose                         Display debug messages [default = False]
-       -h, --help.                           Print help message
+Bias-field correction defaults to FSL FAST, as used in the original
+MicrobleedNet paper. Set `bias_field_correction = "n4"` in
+[`configs/preprocess.toml`](configs/preprocess.toml) to use SimpleITK N4
+instead. For inference, set the same value in
+[`configs/infer.toml`](configs/infer.toml) that was used to preprocess the
+training data.
+
+### Split subjects
+
+Create the train, validation, and held-out test assignments:
+
+```shell
+uv run microbleednet split --config configs/split.toml
 ```
 
-#### Input formats and time taken:
-Currently nifti files supported and any single modality (T2* GRE/SWI/QSM) is sufficient. Similar file types supported by preprocessing codes too.
+The three proportions must total `1.0`. Set a seed when the split must be
+reproducible.
 
-Currently the implementation takes <5mins/scan for detecting CMBs.
+### Train models
 
-Also refer: https://www.frontiersin.org/articles/10.3389/fninf.2021.777828/full
+Train the detector, discriminator teacher, and discriminator student stages:
 
-If you use the tool from this repository, please cite the following papers:
-```@article{sundaresan2021automated,
-  title={Automated Detection of Cerebral Microbleeds on MR images using Knowledge Distillation Framework},
-  author={Sundaresan, Vaanathi and Arthofer, Christoph and Zamboni, Giovanna and Murchison, Andrew G and Dineen, Robert A and Rothwell, Peter M and Auer, Dorothee P and Wang, Chaoyue and Miller, Karla L and Tendler, Benjamin C and others},
-  journal={medRxiv},
-  pages={2021--11},
-  year={2021},
-  publisher={Cold Spring Harbor Laboratory Press}
-}
-
-@article{sundaresan2022automated,
-  title={Automated detection of candidate subjects with cerebral microbleeds using machine learning},
-  author={Sundaresan, Vaanathi and Arthofer, Christoph and Zamboni, Giovanna and Dineen, Robert A and Rothwell, Peter M and Sotiropoulos, Stamatios N and Auer, Dorothee P and Tozer, Daniel J and Markus, Hugh S and Miller, Karla L and others},
-  journal={Frontiers in Neuroinformatics},
-  volume={15},
-  pages={80},
-  year={2022},
-  publisher={Frontiers}
-}
+```shell
+uv run microbleednet train --config configs/train.toml
 ```
+
+Training materializes stage-specific patches and writes latest and best
+checkpoints. Set `resume = true` only to continue an incomplete training run
+that still has a latest checkpoint or a completed prior stage.
+
+## Run inference and evaluation
+
+After training, choose the workflow that matches your goal.
+
+### Evaluate the held-out experiment split
+
+The supplied evaluation configuration derives the detector and student
+checkpoints from `experiment_dir`. It runs inference on the held-out test split
+and then scores the source-space detections against the raw reference masks:
+
+```shell
+uv run microbleednet evaluate --config configs/evaluate.toml
+```
+
+You do not need to run the standalone `infer` command before experiment
+evaluation.
+
+Evaluation can instead use checkpoint files supplied by the user. Remove
+`experiment_dir` and provide `output_dir`, `detector_checkpoint_path`, and
+`student_checkpoint_path`, as shown in
+[`configs/evaluate-explicit.toml`](configs/evaluate-explicit.toml). The files
+must use the project checkpoint format. Each `model_state_dict` entry must be
+compatible with its detector or student model class as defined in this
+repository.
+
+### Infer an indexed dataset
+
+Use explicit checkpoint paths to process every subject in an indexed raw
+dataset:
+
+```shell
+uv run microbleednet infer --config configs/infer.toml
+```
+
+The checkpoints may come from another training run or be supplied by the user.
+They must use the project checkpoint format, with `model_state_dict` entries
+compatible with `CandidateDetector` and `CandidateDiscriminatorStudent` as
+defined in this repository. Update `detector_checkpoint_path` and
+`student_checkpoint_path` in the inference configuration before running the
+command.
+
+Inference preprocesses each subject, applies the detector and student models,
+filters candidate components, and restores the final binary detection mask to
+the source image shape and affine.
+
+`evaluate` also supports explicit checkpoint paths instead of an experiment
+directory. Run `uv run microbleednet describe evaluate` for that configuration
+contract.
+
+> [!IMPORTANT]
+> Global logging flags must appear before the command name. Place `--verbose`
+> or `--quiet` immediately after `microbleednet`, as shown below.
+
+```shell
+uv run microbleednet --verbose train --config configs/train.toml
+uv run microbleednet --quiet infer --config configs/infer.toml
+```
+
+## Outputs and manifests
+
+Paths below use the directories from the supplied configurations.
+
+| Stage         | Primary outputs                                                                                                      |
+|---------------|----------------------------------------------------------------------------------------------------------------------|
+| Indexing      | `data/indexed/manifests/raw.json`                                                                                     |
+| Preprocessing | `data/indexed/preprocessed/{volumes,masks,frst}/` and `data/indexed/manifests/preprocessed.json`                    |
+| Splitting     | `experiments/default/manifests/split.json`                                                                            |
+| Training      | `experiments/default/train/<stage>/patches/`, checkpoints, stage manifests, and `manifests/train.json`              |
+| Inference     | `<output_dir>/infer/<subject_id>/detections.nii.gz` and `<output_dir>/manifests/infer.json`                           |
+| Evaluation    | `<output_dir>/manifests/evaluate.json` plus the inference outputs scored by the run                                  |
+
+Manifests record lifecycle status, source paths, parameters, subject membership,
+and content fingerprints. Downstream commands use those fingerprints to reject
+stale or mismatched artifacts.
+
+> [!IMPORTANT]
+> Do not edit manifests manually. They are pipeline-owned provenance records.
+> If inputs or settings change, rerun the command that owns the manifest and
+> regenerate dependent outputs.
+
+## Development checks
+
+Run the configured quality gates from the repository root:
+
+```shell
+uv run ruff check .
+uv run pyright
+uv run pytest
+```
+
+The test configuration requires 100 percent statement and branch coverage.

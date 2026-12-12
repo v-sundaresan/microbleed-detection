@@ -1,0 +1,59 @@
+[project]
+name = "microbleednet"
+version = "2.0.0"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "joblib>=1.5.0",
+    "natsort>=8.4.0",
+    "nibabel>=5.4.2",
+    "numpy>=2.2.6",
+    "pydantic>=2.11.0",
+    "rich>=14.3.3",
+    "scikit-image>=0.25.2",
+    "scikit-learn>=1.7.2",
+    "SimpleITK>=2.5.0",
+    "scipy>=1.15.3",
+    "torch>=2.11.0",
+    "torchvision>=0.26.0",
+    "typer>=0.24.1",
+]
+
+[dependency-groups]
+dev = [
+    "pyright>=1.1.390",
+    "pytest>=8.3.0",
+    "pytest-cov>=6.0.0",
+    "pytest-xdist>=3.8.0",
+    "ruff>=0.9.0",
+]
+
+[project.scripts]
+microbleednet = "microbleednet.cli.entrypoint:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = [
+    "--import-mode=importlib",
+    "--cov=microbleednet",
+    "--cov-report=term-missing:skip-covered",
+]
+strict_config = true
+strict_markers = true
+
+[tool.coverage.run]
+source = ["microbleednet"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true
+
+[tool.ruff]
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+
+[build-system]
+requires = ["uv_build>=0.11.6,<0.12.0"]
+build-backend = "uv_build"

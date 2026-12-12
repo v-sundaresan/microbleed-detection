@@ -1,0 +1,11 @@
+# Preprocess every subject recorded in the indexed dataset manifest.
+dataset_dir = "/path/to/indexed/and/preprocessed/dataset"
+
+# Includes the original plus nine randomly augmented variants. This must be at
+# least as large as the augmentation factors requested by training.
+augmentation_factor = 10
+# Bias-field correction method for inverted modalities: "fast" or "n4".
+bias_field_correction = "n4"
+# Omit seed to generate different augmented variants on each run.
+seed = 42
+resume = false
